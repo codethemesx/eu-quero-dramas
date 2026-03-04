@@ -74,3 +74,8 @@
 - [x] Corrigir nomes de colunas no dashboard (DATE(paidAt) ao invés de DATE(paid_at))
 - [x] Corrigir retorno de pixQrCodeBase64 na função getStatus
 - [x] Implementar webhook de Mercado Pago para confirmação automática de pagamento
+- [x] Criar README.md com instruções de deploy no Vercel
+- [x] Criar vercel.json com configuração de build
+- [ ] Exportar projeto para GitHub (codethemesx/eu-quero-dramas)
+- [ ] Configurar variáveis de ambiente no Vercel
+- [ ] Configurar webhook do Mercado Pago no Vercel
