@@ -49,9 +49,11 @@ describe("auth.logout", () => {
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
-    expect(clearedCookies[0]?.name).toBe(COOKIE_NAME);
-    expect(clearedCookies[0]?.options).toMatchObject({
+    // Our logout clears both eqd_token (custom auth) and COOKIE_NAME (Manus OAuth)
+    expect(clearedCookies.length).toBeGreaterThanOrEqual(1);
+    const mainCookie = clearedCookies.find(c => c.name === COOKIE_NAME);
+    expect(mainCookie).toBeDefined();
+    expect(mainCookie?.options).toMatchObject({
       maxAge: -1,
       secure: true,
       sameSite: "none",

@@ -11,14 +11,11 @@ import "./index.css";
 const queryClient = new QueryClient();
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
+  // For our custom auth system, we handle unauthorized errors gracefully
+  // without redirecting to external OAuth
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
-
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
-
-  if (!isUnauthorized) return;
-
-  window.location.href = getLoginUrl();
+  // Don't auto-redirect - let individual pages handle auth
 };
 
 queryClient.getQueryCache().subscribe(event => {

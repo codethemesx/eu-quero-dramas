@@ -1,11 +1,26 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  Drama,
+  Episode,
+  InsertDrama,
+  InsertEpisode,
+  InsertOrder,
+  InsertOrderItem,
+  InsertPurchase,
+  InsertUser,
+  Order,
+  dramas,
+  episodes,
+  orderItems,
+  orders,
+  purchases,
+  systemSettings,
+  users,
+} from "../drizzle/schema";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -18,75 +33,383 @@ export async function getDb() {
   return _db;
 }
 
+// ─── Users ────────────────────────────────────────────────────────────────────
+
 export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot upsert user: database not available");
-    return;
+  if (!db) return;
+  const values: InsertUser = { openId: user.openId ?? undefined };
+  const updateSet: Record<string, unknown> = {};
+  const fields = ["name", "email", "loginMethod", "passwordHash", "role"] as const;
+  for (const f of fields) {
+    if (user[f] !== undefined) {
+      (values as Record<string, unknown>)[f] = user[f];
+      updateSet[f] = user[f];
+    }
   }
-
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
-
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
-  }
+  values.lastSignedIn = new Date();
+  updateSet.lastSignedIn = new Date();
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
-  const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
+  if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  return r[0];
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return r[0];
+}
+
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return r[0];
+}
+
+export async function createUser(user: InsertUser) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const r = await db.insert(users).values(user);
+  return r[0];
+}
+
+export async function updateUserLastSignedIn(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, id));
+}
+
+export async function promoteUserToAdmin(email: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ role: "admin" }).where(eq(users.email, email));
+}
+
+export async function getAllUsers() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(users).orderBy(desc(users.createdAt));
+}
+
+// ─── Dramas ───────────────────────────────────────────────────────────────────
+
+export async function getAllDramas(onlyActive = false) {
+  const db = await getDb();
+  if (!db) return [];
+  if (onlyActive) {
+    return db.select().from(dramas).where(eq(dramas.isActive, true)).orderBy(desc(dramas.createdAt));
+  }
+  return db.select().from(dramas).orderBy(desc(dramas.createdAt));
+}
+
+export async function getDramaById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db.select().from(dramas).where(eq(dramas.id, id)).limit(1);
+  return r[0];
+}
+
+export async function createDrama(drama: InsertDrama): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const r = await db.insert(dramas).values(drama);
+  return (r as unknown as { insertId: number }).insertId;
+}
+
+export async function updateDrama(id: number, data: Partial<InsertDrama>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(dramas).set(data).where(eq(dramas.id, id));
+}
+
+export async function deleteDrama(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(dramas).where(eq(dramas.id, id));
+}
+
+// ─── Episodes ─────────────────────────────────────────────────────────────────
+
+export async function getEpisodesByDramaId(dramaId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(episodes)
+    .where(eq(episodes.dramaId, dramaId))
+    .orderBy(episodes.episodeNumber);
+}
+
+export async function createEpisode(episode: InsertEpisode): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const r = await db.insert(episodes).values(episode);
+  return (r as unknown as { insertId: number }).insertId;
+}
+
+export async function updateEpisode(id: number, data: Partial<InsertEpisode>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(episodes).set(data).where(eq(episodes.id, id));
+}
+
+export async function deleteEpisode(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(episodes).where(eq(episodes.id, id));
+}
+
+export async function updateDramaEpisodeCount(dramaId: number) {
+  const db = await getDb();
+  if (!db) return;
+  const r = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(episodes)
+    .where(eq(episodes.dramaId, dramaId));
+  const count = r[0]?.count ?? 0;
+  await db.update(dramas).set({ totalEpisodes: count }).where(eq(dramas.id, dramaId));
+}
+
+// ─── Orders ───────────────────────────────────────────────────────────────────
+
+export async function createOrder(order: InsertOrder): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const r = await db.insert(orders).values(order);
+  return (r as unknown as { insertId: number }).insertId;
+}
+
+export async function createOrderItems(items: InsertOrderItem[]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(orderItems).values(items);
+}
+
+export async function getOrderById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
+  return r[0];
+}
+
+export async function getOrderWithItems(orderId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const order = await getOrderById(orderId);
+  if (!order) return undefined;
+  const items = await db
+    .select({
+      id: orderItems.id,
+      dramaId: orderItems.dramaId,
+      priceAtPurchase: orderItems.priceAtPurchase,
+      drama: dramas,
+    })
+    .from(orderItems)
+    .leftJoin(dramas, eq(orderItems.dramaId, dramas.id))
+    .where(eq(orderItems.orderId, orderId));
+  return { ...order, items };
+}
+
+export async function getPendingOrderByUserId(userId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.userId, userId), eq(orders.status, "pending")))
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+  return r[0];
+}
+
+export async function updateOrderStatus(
+  id: number,
+  status: Order["status"],
+  extra?: Partial<InsertOrder>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db
+    .update(orders)
+    .set({ status, ...extra })
+    .where(eq(orders.id, id));
+}
+
+export async function updateOrderMpData(
+  id: number,
+  data: {
+    mpPaymentId?: string;
+    mpPreferenceId?: string;
+    pixQrCode?: string;
+    pixQrCodeBase64?: string;
+    pixCopyPaste?: string;
+    expiresAt?: Date;
+  }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(orders).set(data).where(eq(orders.id, id));
+}
+
+export async function getOrderByMpPaymentId(mpPaymentId: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const r = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.mpPaymentId, mpPaymentId))
+    .limit(1);
+  return r[0];
+}
+
+export async function getAllOrders() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      order: orders,
+      user: { id: users.id, name: users.name, email: users.email },
+    })
+    .from(orders)
+    .leftJoin(users, eq(orders.userId, users.id))
+    .orderBy(desc(orders.createdAt));
+}
+
+// ─── Purchases ────────────────────────────────────────────────────────────────
+
+export async function createPurchases(items: InsertPurchase[]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.insert(purchases).values(items);
+}
+
+export async function getUserPurchases(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select({
+      purchase: purchases,
+      drama: dramas,
+    })
+    .from(purchases)
+    .leftJoin(dramas, eq(purchases.dramaId, dramas.id))
+    .where(eq(purchases.userId, userId))
+    .orderBy(desc(purchases.purchasedAt));
+}
+
+export async function hasPurchased(userId: number, dramaId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  const r = await db
+    .select({ id: purchases.id })
+    .from(purchases)
+    .where(and(eq(purchases.userId, userId), eq(purchases.dramaId, dramaId)))
+    .limit(1);
+  return r.length > 0;
+}
+
+// ─── System Settings ──────────────────────────────────────────────────────────
+
+export async function getSetting(key: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const r = await db
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.key, key))
+    .limit(1);
+  return r[0]?.value ?? null;
+}
+
+export async function setSetting(key: string, value: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db
+    .insert(systemSettings)
+    .values({ key, value })
+    .onDuplicateKeyUpdate({ set: { value } });
+}
+
+export async function getAllSettings() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(systemSettings);
+}
+
+// ─── Analytics ────────────────────────────────────────────────────────────────
+
+export async function getSalesStats() {
+  const db = await getDb();
+  if (!db) return null;
+
+  const totalRevenue = await db
+    .select({ total: sql<string>`COALESCE(SUM(total_amount), 0)` })
+    .from(orders)
+    .where(eq(orders.status, "paid"));
+
+  const totalOrders = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders);
+
+  const paidOrders = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders)
+    .where(eq(orders.status, "paid"));
+
+  const pendingOrders = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(orders)
+    .where(eq(orders.status, "pending"));
+
+  const totalUsers = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users);
+
+  const recentSales = await db
+    .select({
+      date: sql<string>`DATE(paid_at)`,
+      revenue: sql<string>`SUM(total_amount)`,
+      count: sql<number>`count(*)`,
+    })
+    .from(orders)
+    .where(eq(orders.status, "paid"))
+    .groupBy(sql`DATE(paid_at)`)
+    .orderBy(sql`DATE(paid_at) DESC`)
+    .limit(30);
+
+  const topDramas = await db
+    .select({
+      dramaId: orderItems.dramaId,
+      title: dramas.title,
+      count: sql<number>`count(*)`,
+      revenue: sql<string>`SUM(order_items.price_at_purchase)`,
+    })
+    .from(orderItems)
+    .leftJoin(orders, eq(orderItems.orderId, orders.id))
+    .leftJoin(dramas, eq(orderItems.dramaId, dramas.id))
+    .where(eq(orders.status, "paid"))
+    .groupBy(orderItems.dramaId, dramas.title)
+    .orderBy(sql`count(*) DESC`)
+    .limit(5);
+
+  return {
+    totalRevenue: parseFloat(totalRevenue[0]?.total ?? "0"),
+    totalOrders: totalOrders[0]?.count ?? 0,
+    paidOrders: paidOrders[0]?.count ?? 0,
+    pendingOrders: pendingOrders[0]?.count ?? 0,
+    conversionRate:
+      (totalOrders[0]?.count ?? 0) > 0
+        ? ((paidOrders[0]?.count ?? 0) / (totalOrders[0]?.count ?? 1)) * 100
+        : 0,
+    totalUsers: totalUsers[0]?.count ?? 0,
+    recentSales: recentSales.reverse(),
+    topDramas,
+  };
+}
