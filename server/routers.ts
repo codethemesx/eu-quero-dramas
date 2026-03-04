@@ -313,6 +313,7 @@ export const appRouter = router({
             status: order.status,
             orderId: order.id,
             pixQrCode: order.pixQrCode,
+            pixQrCodeBase64: order.pixQrCodeBase64,
             pixCopyPaste: order.pixCopyPaste,
             expiresAt: order.expiresAt?.toISOString(),
             paidAt: order.paidAt?.toISOString(),
@@ -356,6 +357,7 @@ export const appRouter = router({
           status: order.status,
           orderId: order.id,
           pixQrCode: order.pixQrCode,
+          pixQrCodeBase64: order.pixQrCodeBase64,
           pixCopyPaste: order.pixCopyPaste,
           expiresAt: order.expiresAt?.toISOString(),
         };

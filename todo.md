@@ -71,3 +71,6 @@
 - [x] Corrigir erro de inserção de order_items (orderId não era passado corretamente)
 - [x] Corrigir função createOrder para retornar ID corretamente (problema com insertId do Drizzle)
 - [x] Aumentar campo value em system_settings para suportar chaves longas do Mercado Pago
+- [x] Corrigir nomes de colunas no dashboard (DATE(paidAt) ao invés de DATE(paid_at))
+- [x] Corrigir retorno de pixQrCodeBase64 na função getStatus
+- [x] Implementar webhook de Mercado Pago para confirmação automática de pagamento

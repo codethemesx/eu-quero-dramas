@@ -37,6 +37,35 @@ async function startServer() {
   app.use(cookieParser());
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+  
+  // Webhook para Mercado Pago
+  app.post("/api/webhook/mercadopago", async (req, res) => {
+    try {
+      const { data } = req.body;
+      if (data?.id) {
+        const { getOrderByMpPaymentId, updateOrderStatus, getOrderWithItems, createPurchases } = await import("../db");
+        const order = await getOrderByMpPaymentId(String(data.id));
+        if (order && order.status === "pending") {
+          await updateOrderStatus(order.id, "paid", { paidAt: new Date() });
+          const fullOrder = await getOrderWithItems(order.id);
+          if (fullOrder?.items) {
+            await createPurchases(fullOrder.items.map(item => ({
+              userId: order.userId,
+              dramaId: item.dramaId,
+              orderId: order.id,
+              pricePaid: item.priceAtPurchase,
+            })));
+          }
+          console.log(`[Webhook MP] Pedido ${order.id} confirmado automaticamente`);
+        }
+      }
+      res.status(200).json({ received: true });
+    } catch (error) {
+      console.error("[Webhook MP] Error:", error);
+      res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+  
   // tRPC API
   app.use(
     "/api/trpc",

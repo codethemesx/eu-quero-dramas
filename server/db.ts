@@ -368,7 +368,7 @@ export async function getSalesStats() {
   if (!db) return null;
 
   const totalRevenue = await db
-    .select({ total: sql<string>`COALESCE(SUM(total_amount), 0)` })
+    .select({ total: sql<string>`COALESCE(SUM(totalAmount), 0)` })
     .from(orders)
     .where(eq(orders.status, "paid"));
 
@@ -392,14 +392,14 @@ export async function getSalesStats() {
 
   const recentSales = await db
     .select({
-      date: sql<string>`DATE(paid_at)`,
-      revenue: sql<string>`SUM(total_amount)`,
+      date: sql<string>`DATE(paidAt)`,
+      revenue: sql<string>`SUM(totalAmount)`,
       count: sql<number>`count(*)`,
     })
     .from(orders)
     .where(eq(orders.status, "paid"))
-    .groupBy(sql`DATE(paid_at)`)
-    .orderBy(sql`DATE(paid_at) DESC`)
+    .groupBy(sql`DATE(paidAt)`)
+    .orderBy(sql`DATE(paidAt) DESC`)
     .limit(30);
 
   const topDramas = await db
@@ -407,7 +407,7 @@ export async function getSalesStats() {
       dramaId: orderItems.dramaId,
       title: dramas.title,
       count: sql<number>`count(*)`,
-      revenue: sql<string>`SUM(order_items.price_at_purchase)`,
+      revenue: sql<string>`SUM(priceAtPurchase)`,
     })
     .from(orderItems)
     .leftJoin(orders, eq(orderItems.orderId, orders.id))
