@@ -189,7 +189,13 @@ export async function createOrder(order: InsertOrder): Promise<number> {
 export async function createOrderItems(items: InsertOrderItem[]) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  await db.insert(orderItems).values(items);
+  // Ensure all items have valid orderId (required field)
+  const validItems = items.map(item => ({
+    orderId: item.orderId as number,
+    dramaId: item.dramaId as number,
+    priceAtPurchase: item.priceAtPurchase as string,
+  }));
+  await db.insert(orderItems).values(validItems);
 }
 
 export async function getOrderById(id: number) {

@@ -65,3 +65,7 @@
 - [x] Testes de controle de acesso admin
 - [x] Testes de listagem de dramas
 - [x] 10 testes passando
+
+
+## Correções
+- [x] Corrigir erro de inserção de order_items (orderId não era passado corretamente)
