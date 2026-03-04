@@ -182,8 +182,20 @@ export async function updateDramaEpisodeCount(dramaId: number) {
 export async function createOrder(order: InsertOrder): Promise<number> {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const r = await db.insert(orders).values(order);
-  return (r as unknown as { insertId: number }).insertId;
+  
+  // Insert and get the last inserted ID
+  const result = await db.insert(orders).values(order);
+  
+  // Get the inserted order to return its ID
+  const inserted = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.userId, order.userId))
+    .orderBy(desc(orders.createdAt))
+    .limit(1);
+  
+  if (!inserted[0]) throw new Error("Failed to create order");
+  return inserted[0].id;
 }
 
 export async function createOrderItems(items: InsertOrderItem[]) {

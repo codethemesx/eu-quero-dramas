@@ -69,3 +69,5 @@
 
 ## Correções
 - [x] Corrigir erro de inserção de order_items (orderId não era passado corretamente)
+- [x] Corrigir função createOrder para retornar ID corretamente (problema com insertId do Drizzle)
+- [x] Aumentar campo value em system_settings para suportar chaves longas do Mercado Pago

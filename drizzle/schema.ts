@@ -119,11 +119,11 @@ export const purchases = mysqlTable("purchases", {
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchase = typeof purchases.$inferInsert;
 
-// ─── System Settings ──────────────────────────────────────────────────────────
+// ─── System Settings ──────────────────────────────────────
 export const systemSettings = mysqlTable("system_settings", {
   id: int("id").autoincrement().primaryKey(),
   key: varchar("key", { length: 100 }).notNull().unique(),
-  value: text("value"),
+  value: text("value").notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
